@@ -8,7 +8,7 @@ const base: Omit<Scenario, "name" | "apiCommitCount"> = {
   observedHeadSha: "abc123",
 };
 
-export const scenarios: Record<string, Scenario> = {
+export const scenarios = {
   "complete-run": {
     ...base,
     name: "complete-run",
@@ -37,5 +37,4 @@ export const scenarios: Record<string, Scenario> = {
     apiCommitCount: 1247,
     observedHeadSha: "def456",
   },
-};
-
+} satisfies Record<string, Scenario>;

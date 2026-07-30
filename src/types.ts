@@ -26,25 +26,40 @@ export type JobManifest = {
   };
 };
 
-export type Observation = {
+export type UnsignedObservation = {
+  version: 1;
+  job: string;
+  manifestDigest: string;
+  issuerKeyId: string;
   source: string;
   resource: string;
   observedAt: string;
-  contentDigest: string;
   facts: Record<string, string | number | boolean>;
 };
+
+export type Observation = UnsignedObservation & {
+  contentDigest: string;
+  signature: string;
+};
+
+export type EvidenceReference = Pick<
+  Observation,
+  "source" | "resource" | "observedAt" | "contentDigest" | "issuerKeyId"
+>;
 
 export type EvidenceCheck = {
   name: string;
   result: CheckResult;
   summary: string;
   sources: string[];
+  evidence: EvidenceReference[];
 };
 
 export type UnsignedReceipt = {
   version: 1;
   job: string;
   owner: string;
+  issuerKeyId: string;
   manifestDigest: string;
   subject: {
     repository: string;
@@ -62,6 +77,7 @@ export type EvidenceReceipt = UnsignedReceipt & {
 
 export type UnsignedCapability = {
   version: 1;
+  issuerKeyId: string;
   action: string;
   resource: string;
   headSha: string;
@@ -90,4 +106,3 @@ export type LoopResult = {
   capability: Capability | null;
   actionResult: { url: string } | null;
 };
-

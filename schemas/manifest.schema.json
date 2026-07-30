@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://verified-loop.dev/schemas/manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/nancyzwang/verified-loop/main/schemas/manifest.schema.json",
   "title": "Verified Loop Job Manifest",
   "type": "object",
   "required": [
@@ -15,6 +15,7 @@
     "bindActionTo"
   ],
   "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
     "version": { "const": 1 },
     "job": { "type": "string", "minLength": 1 },
     "owner": { "type": "string", "minLength": 1 },
@@ -31,6 +32,8 @@
     },
     "sources": {
       "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "minLength": 1 },
       "additionalProperties": {
         "enum": ["authoritative", "required", "optional"]
       }
@@ -41,7 +44,8 @@
       "properties": {
         "allow": {
           "type": "array",
-          "items": { "type": "string" },
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         }
       },
@@ -53,12 +57,13 @@
       "properties": {
         "permittedAfterVerification": {
           "type": "array",
-          "items": { "type": "string" },
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         },
         "prohibited": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         }
       },
@@ -66,7 +71,8 @@
     },
     "checks": {
       "type": "array",
-      "items": { "type": "string" },
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true
     },
     "bindActionTo": {
@@ -85,4 +91,3 @@
   },
   "additionalProperties": false
 }
-

@@ -8,7 +8,7 @@ const manifestPath = fileURLToPath(
 );
 const manifest = await loadManifest(manifestPath);
 const requestedScenario = process.argv[2] ?? "truncated-pagination";
-const scenario = scenarios[requestedScenario];
+const scenario = scenarios[requestedScenario as keyof typeof scenarios];
 
 if (!scenario) {
   console.error(
@@ -25,9 +25,7 @@ if (!scenario) {
     const icon = check.result === "pass" ? "✓" : "✗";
     console.log(`${icon} ${check.name}: ${check.summary}`);
   }
-  console.log(
-    `\nReceipt signature: valid (issued by trusted verifier)`,
-  );
+  console.log(`\nReceipt signature: valid (issued by trusted verifier)`);
   console.log(`Capability issued: ${result.capability ? "yes" : "no"}`);
   if (result.actionResult) {
     console.log(`Draft pull request: ${result.actionResult.url}`);
@@ -36,4 +34,3 @@ if (!scenario) {
   }
   console.log();
 }
-

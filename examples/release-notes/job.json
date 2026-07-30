@@ -12,25 +12,20 @@
   "sources": {
     "git-local": "authoritative",
     "github-compare-api": "required",
-    "pull-requests": "authoritative",
-    "changelog": "required"
+    "pull-requests": "authoritative"
   },
   "tools": {
     "allow": [
       "git.count-commits",
+      "git.read-head",
       "github.compare",
       "github.read-pull-request",
       "github.open-draft-pull-request"
     ]
   },
   "actions": {
-    "permittedAfterVerification": [
-      "github.open-draft-pull-request"
-    ],
-    "prohibited": [
-      "github.merge",
-      "release.publish"
-    ]
+    "permittedAfterVerification": ["github.open-draft-pull-request"],
+    "prohibited": ["github.merge", "release.publish"]
   },
   "checks": [
     "commit-range-reconciled",
@@ -42,4 +37,3 @@
     "receiptMaxAgeSeconds": 600
   }
 }
-

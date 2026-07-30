@@ -4,14 +4,27 @@
   "description": "A runnable reference implementation for proof-carrying agent actions.",
   "type": "module",
   "private": true,
+  "author": "Nancy Wang",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nancyzwang/verified-loop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nancyzwang/verified-loop/issues"
+  },
+  "homepage": "https://github.com/nancyzwang/verified-loop#readme",
   "engines": {
     "node": ">=22.6"
   },
   "scripts": {
+    "check": "npm run format:check && npm run typecheck && npm test",
     "demo": "node --experimental-strip-types src/demo.ts",
     "demo:blocked": "node --experimental-strip-types src/demo.ts truncated-pagination",
     "demo:verified": "node --experimental-strip-types src/demo.ts complete-run",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "ai-agents",
@@ -21,6 +34,13 @@
     "receipts",
     "least-privilege"
   ],
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "prettier": "3.9.6",
+    "typescript": "7.0.2"
+  }
 }
-

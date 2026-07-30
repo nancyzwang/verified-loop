@@ -1,4 +1,5 @@
 import {
+  createHash,
   generateKeyPairSync,
   sign as cryptoSign,
   verify as cryptoVerify,
@@ -6,30 +7,65 @@ import {
 } from "node:crypto";
 import { canonicalJson } from "./canonical.ts";
 
+export type SignaturePurpose = "observation" | "receipt" | "capability";
+
 export type Signer = {
-  sign(value: unknown): string;
-  verify(value: unknown, signature: string): boolean;
+  keyId: string;
+  sign(purpose: SignaturePurpose, value: unknown): string;
 };
 
-export function createSigner(): Signer {
+export type SignatureVerifier = {
+  keyId: string;
+  verify(purpose: SignaturePurpose, value: unknown, signature: string): boolean;
+};
+
+export type SigningKeyPair = {
+  signer: Signer;
+  verifier: SignatureVerifier;
+};
+
+export function createSigningKeyPair(): SigningKeyPair {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  return signerFromKeys(privateKey, publicKey);
+  const keyId = `sha256:${createHash("sha256")
+    .update(publicKey.export({ type: "spki", format: "der" }))
+    .digest("hex")}`;
+  return {
+    signer: {
+      keyId,
+      sign(purpose: SignaturePurpose, value: unknown): string {
+        return cryptoSign(
+          null,
+          signingPayload(purpose, value),
+          privateKey,
+        ).toString("base64url");
+      },
+    },
+    verifier: verifierFromPublicKey(keyId, publicKey),
+  };
 }
 
-function signerFromKeys(privateKey: KeyObject, publicKey: KeyObject): Signer {
+function signingPayload(purpose: SignaturePurpose, value: unknown): Buffer {
+  return Buffer.concat([
+    Buffer.from(`verified-loop/${purpose}/v1\u0000`, "utf8"),
+    Buffer.from(canonicalJson(value), "utf8"),
+  ]);
+}
+
+function verifierFromPublicKey(
+  keyId: string,
+  publicKey: KeyObject,
+): SignatureVerifier {
   return {
-    sign(value: unknown): string {
-      return cryptoSign(
-        null,
-        Buffer.from(canonicalJson(value)),
-        privateKey,
-      ).toString("base64url");
-    },
-    verify(value: unknown, signature: string): boolean {
+    keyId,
+    verify(
+      purpose: SignaturePurpose,
+      value: unknown,
+      signature: string,
+    ): boolean {
       try {
         return cryptoVerify(
           null,
-          Buffer.from(canonicalJson(value)),
+          signingPayload(purpose, value),
           publicKey,
           Buffer.from(signature, "base64url"),
         );
@@ -39,4 +75,3 @@ function signerFromKeys(privateKey: KeyObject, publicKey: KeyObject): Signer {
     },
   };
 }
-
