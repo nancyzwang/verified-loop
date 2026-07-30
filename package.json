@@ -1,0 +1,26 @@
+{
+  "name": "verified-loop",
+  "version": "0.1.0",
+  "description": "A runnable reference implementation for proof-carrying agent actions.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "demo": "node --experimental-strip-types src/demo.ts",
+    "demo:blocked": "node --experimental-strip-types src/demo.ts truncated-pagination",
+    "demo:verified": "node --experimental-strip-types src/demo.ts complete-run",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
+  "keywords": [
+    "ai-agents",
+    "authorization",
+    "verification",
+    "security",
+    "receipts",
+    "least-privilege"
+  ],
+  "license": "Apache-2.0"
+}
+
