@@ -1,0 +1,45 @@
+{
+  "$schema": "../../schemas/manifest.schema.json",
+  "version": 1,
+  "job": "release-notes",
+  "owner": "release-team",
+  "subject": {
+    "repository": "acme/product",
+    "from": "v4.1.0",
+    "to": "v4.2.0",
+    "headSha": "abc123"
+  },
+  "sources": {
+    "git-local": "authoritative",
+    "github-compare-api": "required",
+    "pull-requests": "authoritative",
+    "changelog": "required"
+  },
+  "tools": {
+    "allow": [
+      "git.count-commits",
+      "github.compare",
+      "github.read-pull-request",
+      "github.open-draft-pull-request"
+    ]
+  },
+  "actions": {
+    "permittedAfterVerification": [
+      "github.open-draft-pull-request"
+    ],
+    "prohibited": [
+      "github.merge",
+      "release.publish"
+    ]
+  },
+  "checks": [
+    "commit-range-reconciled",
+    "required-metadata-present",
+    "unresolved-conflicts-reported"
+  ],
+  "bindActionTo": {
+    "headSha": true,
+    "receiptMaxAgeSeconds": 600
+  }
+}
+
