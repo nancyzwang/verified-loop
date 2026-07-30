@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verified-loop.dev/schemas/evidence-receipt.schema.json",
+  "title": "Verified Loop Evidence Receipt",
+  "type": "object",
+  "required": [
+    "version",
+    "job",
+    "manifestDigest",
+    "subject",
+    "issuedAt",
+    "requestedAction",
+    "checks",
+    "decision",
+    "signature"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "job": { "type": "string" },
+    "manifestDigest": { "type": "string" },
+    "subject": {
+      "type": "object",
+      "required": ["repository", "headSha"],
+      "properties": {
+        "repository": { "type": "string" },
+        "headSha": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "requestedAction": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "result", "summary", "sources"],
+        "properties": {
+          "name": { "type": "string" },
+          "result": { "enum": ["pass", "fail", "review"] },
+          "summary": { "type": "string" },
+          "sources": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "decision": { "enum": ["allow", "deny"] },
+    "signature": { "type": "string" }
+  },
+  "additionalProperties": false
+}
+
