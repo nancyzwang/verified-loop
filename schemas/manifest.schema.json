@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://verified-loop.dev/schemas/manifest.schema.json",
+  "title": "Verified Loop Job Manifest",
+  "type": "object",
+  "required": [
+    "version",
+    "job",
+    "owner",
+    "subject",
+    "sources",
+    "tools",
+    "actions",
+    "checks",
+    "bindActionTo"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "job": { "type": "string", "minLength": 1 },
+    "owner": { "type": "string", "minLength": 1 },
+    "subject": {
+      "type": "object",
+      "required": ["repository", "from", "to", "headSha"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "from": { "type": "string", "minLength": 1 },
+        "to": { "type": "string", "minLength": 1 },
+        "headSha": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": ["authoritative", "required", "optional"]
+      }
+    },
+    "tools": {
+      "type": "object",
+      "required": ["allow"],
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "actions": {
+      "type": "object",
+      "required": ["permittedAfterVerification", "prohibited"],
+      "properties": {
+        "permittedAfterVerification": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "prohibited": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "checks": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "bindActionTo": {
+      "type": "object",
+      "required": ["headSha", "receiptMaxAgeSeconds"],
+      "properties": {
+        "headSha": { "const": true },
+        "receiptMaxAgeSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
+
