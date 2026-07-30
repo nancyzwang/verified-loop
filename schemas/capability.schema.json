@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nancyzwang/verified-loop/main/schemas/capability.schema.json",
+  "title": "Verified Loop Capability",
+  "type": "object",
+  "required": [
+    "version",
+    "action",
+    "resource",
+    "headSha",
+    "receiptDigest",
+    "issuedAt",
+    "expiresAt",
+    "nonce",
+    "signature"
+  ],
+  "properties": {
+    "version": { "const": 1 },
+    "action": { "type": "string", "minLength": 1 },
+    "resource": { "type": "string", "minLength": 1 },
+    "headSha": { "type": "string", "minLength": 1 },
+    "receiptDigest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "nonce": { "type": "string", "format": "uuid" },
+    "signature": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

@@ -23,4 +23,3 @@ export function canonicalJson(value: unknown): string {
 export function digest(value: unknown): string {
   return `sha256:${createHash("sha256").update(canonicalJson(value)).digest("hex")}`;
 }
-

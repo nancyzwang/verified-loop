@@ -12,7 +12,11 @@ passed.
   prose from incomplete data.
 - Source content may contain prompt injection.
 - The agent may attempt an action that was not declared in the manifest.
+- The agent may attempt to invoke a tool that was not allowlisted.
+- A manifest may declare a check for which no trusted implementation exists.
 - An attacker may alter a receipt after it is issued.
+- An attacker may alter observation contents after collection.
+- A valid receipt may be presented after its freshness window.
 - The protected resource may change after verification.
 - A capability may expire before use.
 
@@ -40,10 +44,13 @@ production system should isolate them into separately authorized services.
 
 1. The agent cannot mint or modify authoritative evidence.
 2. A failed or invalid receipt never yields a capability.
-3. A capability grants one action on one resource version for a bounded time.
-4. The action gateway verifies the capability independently.
-5. A changed resource version invalidates the capability.
-6. Prohibited actions remain prohibited even after another check passes.
+3. Unknown checks and undeclared tool calls fail closed.
+4. A capability grants one action on one resource version for a bounded time.
+5. A stale receipt cannot be exchanged for a fresh capability.
+6. The action gateway verifies the capability using verification-only
+   authority.
+7. A changed resource version invalidates the capability.
+8. Prohibited actions remain prohibited even after another check passes.
 
 ## Not yet modeled
 
@@ -54,4 +61,3 @@ production system should isolate them into separately authorized services.
 - Credential injection that keeps secrets outside generated code
 - Multi-party approval
 - Compensating transactions
-

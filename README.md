@@ -2,9 +2,17 @@
 
 **A runnable reference implementation for proof-carrying agent actions.**
 
+[![CI](https://github.com/nancyzwang/verified-loop/actions/workflows/ci.yml/badge.svg)](https://github.com/nancyzwang/verified-loop/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 An agent can propose an action. It cannot authorize itself to perform it.
 `verified-loop` turns evidence emitted by trusted system boundaries into a
 short-lived capability for exactly one next action.
+
+> [!IMPORTANT]
+> This is an experimental, educational reference implementation—not a
+> production authorization service. The signer, source adapters, action, and
+> persistence model are intentionally local and ephemeral.
 
 The flagship demo models a release-notes agent that receives a plausible but
 silently truncated GitHub API response: 1,000 commits for a 1,247-commit
@@ -16,21 +24,24 @@ observed work → signed evidence receipt → deterministic verification
              → state-bound capability → permitted action or halt
 ```
 
-## Try it
+## Quick start
 
-Requires Node.js 22.6 or newer. There are no runtime dependencies.
+Requires Node.js 22.6 or newer. The implementation has no runtime dependencies.
 
 ```bash
+git clone https://github.com/nancyzwang/verified-loop.git
+cd verified-loop
+npm ci
 npm run demo:blocked
 npm run demo:verified
-npm test
+npm run check
 ```
 
 The blocked demo reports:
 
 ```text
 DENY  github.open-draft-pull-request
-✗ commit-range-reconciled: expected 1247, observed 1000
+✗ commit-range-reconciled: expected 1247, API returned 1000, local Git counted 1247
 Capability issued: no
 ```
 
@@ -38,21 +49,25 @@ The verified demo reports:
 
 ```text
 ALLOW github.open-draft-pull-request
-✓ commit-range-reconciled: 1247 commits
+✓ commit-range-reconciled: 1247 commits reconciled across API and local Git
 Capability issued: yes
 Draft pull request: simulated://pull/1
 ```
 
 ## What this proves
 
-The MVP demonstrates five properties:
+The reference implementation demonstrates these properties:
 
 1. The agent has no direct implementation of the consequential write.
 2. Evidence is recorded and signed by the trusted gateway, not supplied by the
    agent.
-3. Deterministic checks catch silent input truncation.
-4. Passing checks grants only the action declared by the manifest.
-5. The capability is bound to the exact repository state, action, and expiry.
+3. Receipts bind each check to timestamped, content-addressed observations.
+4. Deterministic checks catch silent input truncation and fail closed when a
+   declared check has no trusted implementation.
+5. The tool gateway rejects calls not allowlisted by the manifest.
+6. Passing checks grants only the action declared by the manifest.
+7. Capabilities are bound to repository state, receipt freshness, action, and
+   expiry.
 
 It does **not** prove that arbitrary release-note prose is true. It proves that
 this constrained job satisfied its executable requirements and that the next
@@ -94,20 +109,27 @@ observations into a signed receipt. Only a passing receipt can mint a
 capability, and the action gateway independently checks that capability before
 performing a write.
 
+The JSON Schemas in [`schemas/`](schemas/) document the manifest, receipt, and
+capability contracts. Runtime schema validation remains roadmap work.
+
 ## Adversarial scenarios
 
 The test suite covers:
 
 - complete inputs
 - silently truncated pagination
+- missing required metadata
 - forged receipt contents
+- tampered observation contents
+- stale receipts
+- undeclared tool calls
+- unsupported manifest checks
 - repository state changing after verification
 - expired capabilities
 - an attempt to substitute a prohibited action
 
 Next scenarios to add:
 
-- missing required metadata
 - conflicting authoritative sources
 - prompt injection in source material
 - direct network-access attempts
@@ -120,7 +142,7 @@ This example keeps the trusted computing base deliberately small:
 
 - the manifest loader
 - the mediated tool gateway
-- the receipt signer and verifier
+- separate signing and verification interfaces
 - the capability issuer
 - the action gateway
 
@@ -130,6 +152,16 @@ bypass the action gateway.
 
 See [`docs/threat-model.md`](docs/threat-model.md) and
 [`docs/receipt-spec.md`](docs/receipt-spec.md).
+
+## Repository layout
+
+```text
+examples/   Human-owned job manifests
+schemas/    JSON Schema contracts
+src/        Trusted gateway, verifier, signer, and capability flow
+tests/      Adversarial regression tests
+docs/       Receipt specification and threat model
+```
 
 ## Design principles
 
@@ -159,3 +191,9 @@ that makes the result safe.
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+Please report suspected vulnerabilities using the process in
+[`SECURITY.md`](SECURITY.md).
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

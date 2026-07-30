@@ -34,11 +34,17 @@ export type Observation = {
   facts: Record<string, string | number | boolean>;
 };
 
+export type EvidenceReference = Pick<
+  Observation,
+  "source" | "resource" | "observedAt" | "contentDigest"
+>;
+
 export type EvidenceCheck = {
   name: string;
   result: CheckResult;
   summary: string;
   sources: string[];
+  evidence: EvidenceReference[];
 };
 
 export type UnsignedReceipt = {
@@ -90,4 +96,3 @@ export type LoopResult = {
   capability: Capability | null;
   actionResult: { url: string } | null;
 };
-

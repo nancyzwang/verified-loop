@@ -10,4 +10,3 @@ Production deployments should replace the in-memory signer, capability issuer,
 and mock tool gateway with hardened services backed by protected keys,
 auditable identity, replay prevention, network isolation, and durable
 revocation.
-

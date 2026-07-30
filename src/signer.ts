@@ -8,23 +8,35 @@ import { canonicalJson } from "./canonical.ts";
 
 export type Signer = {
   sign(value: unknown): string;
+};
+
+export type SignatureVerifier = {
   verify(value: unknown, signature: string): boolean;
 };
 
-export function createSigner(): Signer {
+export type SigningKeyPair = {
+  signer: Signer;
+  verifier: SignatureVerifier;
+};
+
+export function createSigningKeyPair(): SigningKeyPair {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  return signerFromKeys(privateKey, publicKey);
+  return {
+    signer: {
+      sign(value: unknown): string {
+        return cryptoSign(
+          null,
+          Buffer.from(canonicalJson(value)),
+          privateKey,
+        ).toString("base64url");
+      },
+    },
+    verifier: verifierFromPublicKey(publicKey),
+  };
 }
 
-function signerFromKeys(privateKey: KeyObject, publicKey: KeyObject): Signer {
+function verifierFromPublicKey(publicKey: KeyObject): SignatureVerifier {
   return {
-    sign(value: unknown): string {
-      return cryptoSign(
-        null,
-        Buffer.from(canonicalJson(value)),
-        privateKey,
-      ).toString("base64url");
-    },
     verify(value: unknown, signature: string): boolean {
       try {
         return cryptoVerify(
@@ -39,4 +51,3 @@ function signerFromKeys(privateKey: KeyObject, publicKey: KeyObject): Signer {
     },
   };
 }
-

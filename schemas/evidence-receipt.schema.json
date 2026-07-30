@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://verified-loop.dev/schemas/evidence-receipt.schema.json",
+  "$id": "https://raw.githubusercontent.com/nancyzwang/verified-loop/main/schemas/evidence-receipt.schema.json",
   "title": "Verified Loop Evidence Receipt",
   "type": "object",
   "required": [
     "version",
     "job",
+    "owner",
     "manifestDigest",
     "subject",
     "issuedAt",
@@ -16,14 +17,18 @@
   ],
   "properties": {
     "version": { "const": 1 },
-    "job": { "type": "string" },
-    "manifestDigest": { "type": "string" },
+    "job": { "type": "string", "minLength": 1 },
+    "owner": { "type": "string", "minLength": 1 },
+    "manifestDigest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
     "subject": {
       "type": "object",
       "required": ["repository", "headSha"],
       "properties": {
-        "repository": { "type": "string" },
-        "headSha": { "type": "string" }
+        "repository": { "type": "string", "minLength": 1 },
+        "headSha": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": false
     },
@@ -33,22 +38,39 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "result", "summary", "sources"],
+        "required": ["name", "result", "summary", "sources", "evidence"],
         "properties": {
           "name": { "type": "string" },
           "result": { "enum": ["pass", "fail", "review"] },
           "summary": { "type": "string" },
           "sources": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": { "type": "string" },
+            "uniqueItems": true
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["source", "resource", "observedAt", "contentDigest"],
+              "properties": {
+                "source": { "type": "string", "minLength": 1 },
+                "resource": { "type": "string", "minLength": 1 },
+                "observedAt": { "type": "string", "format": "date-time" },
+                "contentDigest": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
       }
     },
     "decision": { "enum": ["allow", "deny"] },
-    "signature": { "type": "string" }
+    "signature": { "type": "string", "minLength": 1 }
   },
   "additionalProperties": false
 }
-

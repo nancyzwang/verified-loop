@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://verified-loop.dev/schemas/manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/nancyzwang/verified-loop/main/schemas/manifest.schema.json",
   "title": "Verified Loop Job Manifest",
   "type": "object",
   "required": [
@@ -15,6 +15,7 @@
     "bindActionTo"
   ],
   "properties": {
+    "$schema": { "type": "string" },
     "version": { "const": 1 },
     "job": { "type": "string", "minLength": 1 },
     "owner": { "type": "string", "minLength": 1 },
@@ -85,4 +86,3 @@
   },
   "additionalProperties": false
 }
-
