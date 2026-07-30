@@ -11,9 +11,9 @@ npm run demo:blocked
 npm run demo:verified
 ```
 
-The project intentionally has no runtime dependencies. Keep the trusted
-computing base small and make new integrations replaceable through narrow
-interfaces.
+Keep the trusted computing base and runtime dependency surface small. Make new
+integrations replaceable through narrow interfaces and justify dependencies
+that execute inside a trust boundary.
 
 ## Adding a scenario
 

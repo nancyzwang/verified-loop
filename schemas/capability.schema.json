@@ -5,6 +5,7 @@
   "type": "object",
   "required": [
     "version",
+    "issuerKeyId",
     "action",
     "resource",
     "headSha",
@@ -16,6 +17,10 @@
   ],
   "properties": {
     "version": { "const": 1 },
+    "issuerKeyId": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
     "action": { "type": "string", "minLength": 1 },
     "resource": { "type": "string", "minLength": 1 },
     "headSha": { "type": "string", "minLength": 1 },
@@ -23,8 +28,16 @@
       "type": "string",
       "pattern": "^sha256:[a-f0-9]{64}$"
     },
-    "issuedAt": { "type": "string", "format": "date-time" },
-    "expiresAt": { "type": "string", "format": "date-time" },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
     "nonce": { "type": "string", "format": "uuid" },
     "signature": { "type": "string", "minLength": 1 }
   },

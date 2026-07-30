@@ -1,4 +1,6 @@
 import { digest } from "./canonical.ts";
+import { isEvidenceReceipt, isObservation } from "./contracts.ts";
+import { INVARIANT_CHECKS } from "./policy.ts";
 import type { SignatureVerifier, Signer } from "./signer.ts";
 import type {
   EvidenceCheck,
@@ -9,98 +11,210 @@ import type {
   UnsignedReceipt,
 } from "./types.ts";
 
+type ObservationSelector = {
+  source: string;
+  resource: string;
+};
+
 type CheckFactory = () => EvidenceCheck;
+
+function matchingObservations(
+  observations: Observation[],
+  selector: ObservationSelector,
+): Observation[] {
+  return observations.filter(
+    (observation) =>
+      observation.source === selector.source &&
+      observation.resource === selector.resource,
+  );
+}
+
+function oneObservation(
+  observations: Observation[],
+  selector: ObservationSelector,
+): Observation | undefined {
+  const matches = matchingObservations(observations, selector);
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 function fact(
   observations: Observation[],
-  source: string,
+  selector: ObservationSelector,
   name: string,
-): string | number | boolean {
-  const observation = observations.find((item) => item.source === source);
-  if (!observation || !(name in observation.facts)) {
-    throw new Error(`Missing trusted fact ${source}.${name}`);
-  }
-  return observation.facts[name]!;
+): string | number | boolean | undefined {
+  return oneObservation(observations, selector)?.facts[name];
 }
 
-function evidenceFor(
+function numberFact(
   observations: Observation[],
-  sources: string[],
-): EvidenceReference[] {
-  return observations
-    .filter((observation) => sources.includes(observation.source))
-    .map(({ source, resource, observedAt, contentDigest }) => ({
-      source,
-      resource,
-      observedAt,
-      contentDigest,
-    }));
+  selector: ObservationSelector,
+  name: string,
+): number | undefined {
+  const value = fact(observations, selector, name);
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
-function check(
+function booleanFact(
   observations: Observation[],
-  input: Omit<EvidenceCheck, "evidence">,
-): EvidenceCheck {
+  selector: ObservationSelector,
+  name: string,
+): boolean | undefined {
+  const value = fact(observations, selector, name);
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function stringFact(
+  observations: Observation[],
+  selector: ObservationSelector,
+  name: string,
+): string | undefined {
+  const value = fact(observations, selector, name);
+  return typeof value === "string" ? value : undefined;
+}
+
+function evidenceReference(observation: Observation): EvidenceReference {
+  const { source, resource, observedAt, contentDigest, issuerKeyId } =
+    observation;
   return {
-    ...input,
-    evidence: evidenceFor(observations, input.sources),
+    source,
+    resource,
+    observedAt,
+    contentDigest,
+    issuerKeyId,
   };
+}
+
+function check(input: {
+  name: string;
+  result: EvidenceCheck["result"];
+  summary: string;
+  sources: string[];
+  observations?: Observation[];
+}): EvidenceCheck {
+  return {
+    name: input.name,
+    result: input.result,
+    summary: input.summary,
+    sources: [...new Set(input.sources)],
+    evidence: (input.observations ?? []).map(evidenceReference),
+  };
+}
+
+export function observationSignatureIsValid(
+  value: unknown,
+  verifier: SignatureVerifier,
+): value is Observation {
+  if (!isObservation(value) || value.issuerKeyId !== verifier.keyId) {
+    return false;
+  }
+  const { contentDigest, signature, ...unsigned } = value;
+  return (
+    contentDigest === digest(unsigned) &&
+    verifier.verify("observation", unsigned, signature)
+  );
 }
 
 export function verifyRun(
   manifest: JobManifest,
-  observations: Observation[],
+  rawObservations: unknown[],
   requestedAction: string,
   now: Date,
-  signer: Signer,
+  receiptSigner: Signer,
+  observationVerifier: SignatureVerifier,
 ): EvidenceReceipt {
-  const expected = Number(
-    fact(observations, "github-compare-api", "expectedCommitCount"),
+  const observations = rawObservations.filter(isObservation);
+  const manifestDigest = digest(manifest);
+
+  const compareSelector = {
+    source: "github-compare-api",
+    resource: "release-range",
+  };
+  const localRangeSelector = {
+    source: "git-local",
+    resource: "release-range",
+  };
+  const metadataSelector = {
+    source: "pull-requests",
+    resource: "release-metadata",
+  };
+  const headSelector = {
+    source: "git-local",
+    resource: "repository-head",
+  };
+
+  const expected = numberFact(
+    observations,
+    compareSelector,
+    "expectedCommitCount",
   );
-  const apiCount = Number(
-    fact(observations, "github-compare-api", "commitCount"),
+  const apiCount = numberFact(observations, compareSelector, "commitCount");
+  const localCount = numberFact(
+    observations,
+    localRangeSelector,
+    "commitCount",
   );
-  const localCount = Number(fact(observations, "git-local", "commitCount"));
-  const metadataPresent = Boolean(
-    fact(observations, "pull-requests", "requiredMetadataPresent"),
+  const metadataPresent = booleanFact(
+    observations,
+    metadataSelector,
+    "requiredMetadataPresent",
   );
-  const conflictsReported = Boolean(
-    fact(observations, "pull-requests", "unresolvedConflictsReported"),
+  const conflictsReported = booleanFact(
+    observations,
+    metadataSelector,
+    "unresolvedConflictsReported",
   );
-  const observedHead = String(
-    observations.find((item) => item.resource === "repository-head")?.facts
-      .headSha ?? "",
-  );
+  const observedHead = stringFact(observations, headSelector, "headSha");
 
   const declaredChecks: Record<string, CheckFactory> = {
-    "commit-range-reconciled": () =>
-      check(observations, {
+    "commit-range-reconciled": () => {
+      const inputsValid =
+        expected !== undefined &&
+        apiCount !== undefined &&
+        localCount !== undefined;
+      const passed =
+        inputsValid && apiCount === expected && localCount === expected;
+      return check({
         name: "commit-range-reconciled",
-        result:
-          apiCount === expected && localCount === expected ? "pass" : "fail",
-        summary:
-          apiCount === expected && localCount === expected
+        result: passed ? "pass" : "fail",
+        summary: !inputsValid
+          ? "required commit-count evidence is missing, duplicated, or invalid"
+          : passed
             ? `${expected} commits reconciled across API and local Git`
             : `expected ${expected}, API returned ${apiCount}, local Git counted ${localCount}`,
         sources: ["github-compare-api", "git-local"],
-      }),
+        observations: [
+          ...matchingObservations(observations, compareSelector),
+          ...matchingObservations(observations, localRangeSelector),
+        ],
+      });
+    },
     "required-metadata-present": () =>
-      check(observations, {
+      check({
         name: "required-metadata-present",
-        result: metadataPresent ? "pass" : "fail",
-        summary: metadataPresent
-          ? "required pull-request metadata is present"
-          : "required pull-request metadata is missing",
+        result: metadataPresent === true ? "pass" : "fail",
+        summary:
+          metadataPresent === undefined
+            ? "required metadata evidence is missing, duplicated, or invalid"
+            : metadataPresent
+              ? "required pull-request metadata is present"
+              : "required pull-request metadata is missing",
         sources: ["pull-requests"],
+        observations: matchingObservations(observations, metadataSelector),
       }),
     "unresolved-conflicts-reported": () =>
-      check(observations, {
+      check({
         name: "unresolved-conflicts-reported",
-        result: conflictsReported ? "pass" : "fail",
-        summary: conflictsReported
-          ? "unresolved conflicts are surfaced for human review"
-          : "unresolved conflicts were not reported",
+        result: conflictsReported === true ? "pass" : "fail",
+        summary:
+          conflictsReported === undefined
+            ? "conflict evidence is missing, duplicated, or invalid"
+            : conflictsReported
+              ? "unresolved conflicts are surfaced for human review"
+              : "unresolved conflicts were not reported",
         sources: ["pull-requests"],
+        observations: matchingObservations(observations, metadataSelector),
       }),
   };
 
@@ -108,7 +222,7 @@ export function verifyRun(
     const createCheck = declaredChecks[name];
     return createCheck
       ? createCheck()
-      : check(observations, {
+      : check({
           name,
           result: "fail",
           summary: `no trusted implementation exists for declared check ${name}`,
@@ -125,37 +239,67 @@ export function verifyRun(
   const missingSources = requiredSources.filter(
     (source) => !observedSources.has(source),
   );
+  const undeclaredSources = [...observedSources].filter(
+    (source) => !(source in manifest.sources),
+  );
   checks.push(
-    check(observations, {
-      name: "required-source-coverage",
-      result: missingSources.length === 0 ? "pass" : "fail",
+    check({
+      name: INVARIANT_CHECKS.sourcePolicy,
+      result:
+        missingSources.length === 0 && undeclaredSources.length === 0
+          ? "pass"
+          : "fail",
       summary:
-        missingSources.length === 0
-          ? "all required and authoritative sources were observed"
-          : `missing required sources: ${missingSources.join(", ")}`,
-      sources: requiredSources,
+        missingSources.length > 0
+          ? `missing required sources: ${missingSources.join(", ")}`
+          : undeclaredSources.length > 0
+            ? `observed undeclared sources: ${undeclaredSources.join(", ")}`
+            : "all required sources were observed and all sources were declared",
+      sources: [...requiredSources, ...undeclaredSources],
+      observations,
     }),
   );
 
-  const invalidEvidence = observations.filter(
-    (observation) =>
-      observation.contentDigest !==
-      digest({
-        source: observation.source,
-        resource: observation.resource,
-        observedAt: observation.observedAt,
-        facts: observation.facts,
-      }),
-  );
+  const observationCounts = new Map<string, number>();
+  for (const observation of observations) {
+    const key = `${observation.source}\u0000${observation.resource}`;
+    observationCounts.set(key, (observationCounts.get(key) ?? 0) + 1);
+  }
+  const duplicateKeys = [...observationCounts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([key]) => key.replace("\u0000", "/"));
   checks.push(
-    check(observations, {
-      name: "evidence-integrity",
-      result: invalidEvidence.length === 0 ? "pass" : "fail",
+    check({
+      name: INVARIANT_CHECKS.observationUniqueness,
+      result: duplicateKeys.length === 0 ? "pass" : "fail",
       summary:
-        invalidEvidence.length === 0
-          ? "all observation digests match their contents"
-          : `${invalidEvidence.length} observation digest(s) do not match`,
+        duplicateKeys.length === 0
+          ? "each source and resource has exactly one observation"
+          : `duplicate observations: ${duplicateKeys.join(", ")}`,
       sources: [...observedSources],
+      observations,
+    }),
+  );
+
+  const invalidEvidenceCount =
+    rawObservations.length -
+    observations.length +
+    observations.filter(
+      (observation) =>
+        observation.job !== manifest.job ||
+        observation.manifestDigest !== manifestDigest ||
+        !observationSignatureIsValid(observation, observationVerifier),
+    ).length;
+  checks.push(
+    check({
+      name: INVARIANT_CHECKS.evidenceAuthenticity,
+      result: invalidEvidenceCount === 0 ? "pass" : "fail",
+      summary:
+        invalidEvidenceCount === 0
+          ? "all observations are schema-valid, job-bound, and authentic"
+          : `${invalidEvidenceCount} observation(s) are malformed, misbound, or unauthentic`,
+      sources: [...observedSources],
+      observations,
     }),
   );
 
@@ -166,31 +310,38 @@ export function verifyRun(
     return !Number.isFinite(observedAt) || age < 0 || age >= maxEvidenceAge;
   });
   checks.push(
-    check(observations, {
-      name: "evidence-freshness",
+    check({
+      name: INVARIANT_CHECKS.evidenceFreshness,
       result: staleOrInvalidEvidence.length === 0 ? "pass" : "fail",
       summary:
         staleOrInvalidEvidence.length === 0
           ? "all observations are within the manifest freshness window"
           : `${staleOrInvalidEvidence.length} observation(s) are stale, future-dated, or invalid`,
       sources: [...observedSources],
+      observations,
     }),
   );
 
   checks.push(
-    check(observations, {
-      name: "resource-state-bound",
-      result: observedHead === manifest.subject.headSha ? "pass" : "fail",
+    check({
+      name: INVARIANT_CHECKS.resourceStateBound,
+      result:
+        observedHead !== undefined && observedHead === manifest.subject.headSha
+          ? "pass"
+          : "fail",
       summary:
-        observedHead === manifest.subject.headSha
-          ? `repository state is ${observedHead}`
-          : `manifest binds ${manifest.subject.headSha}, observed ${observedHead}`,
+        observedHead === undefined
+          ? "repository-head evidence is missing, duplicated, or invalid"
+          : observedHead === manifest.subject.headSha
+            ? `repository state is ${observedHead}`
+            : `manifest binds ${manifest.subject.headSha}, observed ${observedHead}`,
       sources: ["git-local"],
+      observations: matchingObservations(observations, headSelector),
     }),
   );
   checks.push(
-    check(observations, {
-      name: "action-declared",
+    check({
+      name: INVARIANT_CHECKS.actionDeclared,
       result:
         manifest.actions.permittedAfterVerification.includes(requestedAction) &&
         manifest.tools.allow.includes(requestedAction) &&
@@ -206,7 +357,8 @@ export function verifyRun(
     version: 1,
     job: manifest.job,
     owner: manifest.owner,
-    manifestDigest: digest(manifest),
+    issuerKeyId: receiptSigner.keyId,
+    manifestDigest,
     subject: {
       repository: manifest.subject.repository,
       headSha: manifest.subject.headSha,
@@ -214,21 +366,22 @@ export function verifyRun(
     issuedAt: now.toISOString(),
     requestedAction,
     checks,
-    decision: checks.every((check) => check.result === "pass")
-      ? "allow"
-      : "deny",
+    decision: checks.every((item) => item.result === "pass") ? "allow" : "deny",
   };
 
   return {
     ...unsigned,
-    signature: signer.sign(unsigned),
+    signature: receiptSigner.sign("receipt", unsigned),
   };
 }
 
 export function receiptSignatureIsValid(
-  receipt: EvidenceReceipt,
+  value: unknown,
   verifier: SignatureVerifier,
-): boolean {
-  const { signature, ...unsigned } = receipt;
-  return verifier.verify(unsigned, signature);
+): value is EvidenceReceipt {
+  if (!isEvidenceReceipt(value) || value.issuerKeyId !== verifier.keyId) {
+    return false;
+  }
+  const { signature, ...unsigned } = value;
+  return verifier.verify("receipt", unsigned, signature);
 }

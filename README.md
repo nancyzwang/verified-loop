@@ -26,7 +26,7 @@ observed work → signed evidence receipt → deterministic verification
 
 ## Quick start
 
-Requires Node.js 22.6 or newer. The implementation has no runtime dependencies.
+Requires Node.js 22.6 or newer. Runtime JSON Schema enforcement uses Ajv.
 
 ```bash
 git clone https://github.com/nancyzwang/verified-loop.git
@@ -59,15 +59,18 @@ Draft pull request: simulated://pull/1
 The reference implementation demonstrates these properties:
 
 1. The agent has no direct implementation of the consequential write.
-2. Evidence is recorded and signed by the trusted gateway, not supplied by the
-   agent.
+2. Every observation is signed by the trusted gateway and bound to the job,
+   manifest, source, resource, timestamp, and facts.
 3. Receipts bind each check to timestamped, content-addressed observations.
 4. Deterministic checks catch silent input truncation and fail closed when a
    declared check has no trusted implementation.
-5. The tool gateway rejects calls not allowlisted by the manifest.
-6. Passing checks grants only the action declared by the manifest.
-7. Capabilities are bound to repository state, receipt freshness, action, and
-   expiry.
+5. Malformed contracts, duplicate observations, unknown sources, undeclared
+   tools, and unsupported checks fail closed.
+6. Observation, receipt, and capability signatures use separate keys and
+   domains.
+7. Passing checks grants only the action declared by the manifest.
+8. Capabilities are bound to repository state, receipt freshness, action, and
+   expiry, and their nonces are consumed once.
 
 It does **not** prove that arbitrary release-note prose is true. It proves that
 this constrained job satisfied its executable requirements and that the next
@@ -109,8 +112,9 @@ observations into a signed receipt. Only a passing receipt can mint a
 capability, and the action gateway independently checks that capability before
 performing a write.
 
-The JSON Schemas in [`schemas/`](schemas/) document the manifest, receipt, and
-capability contracts. Runtime schema validation remains roadmap work.
+The JSON Schemas in [`schemas/`](schemas/) define the manifest, trusted
+observation, receipt, and capability contracts. The same schemas are enforced
+at runtime and exercised against emitted artifacts in CI.
 
 ## Adversarial scenarios
 
@@ -120,10 +124,16 @@ The test suite covers:
 - silently truncated pagination
 - missing required metadata
 - forged receipt contents
+- internally inconsistent signed receipts
 - tampered observation contents
+- malformed and duplicate observations
 - stale receipts
+- stale observations
 - undeclared tool calls
+- undeclared evidence sources
 - unsupported manifest checks
+- signature-domain substitution
+- capability replay
 - repository state changing after verification
 - expired capabilities
 - an attempt to substitute a prohibited action
@@ -133,7 +143,6 @@ Next scenarios to add:
 - conflicting authoritative sources
 - prompt injection in source material
 - direct network-access attempts
-- capability replay
 - receipt revocation and compensating actions
 
 ## Trust boundary
@@ -142,9 +151,11 @@ This example keeps the trusted computing base deliberately small:
 
 - the manifest loader
 - the mediated tool gateway
-- separate signing and verification interfaces
+- separate observation, receipt, and capability signing domains
+- runtime contract validators
 - the capability issuer
 - the action gateway
+- the nonce-consumption store
 
 An agent may read receipts, explain failures, and propose remediation. It may
 not write authoritative evidence, change the manifest, mint capabilities, or
@@ -174,7 +185,7 @@ docs/       Receipt specification and threat model
 
 ## Roadmap
 
-- JSON Schema validation at every trust boundary
+- generated standalone contract validators
 - OpenTelemetry-to-receipt reducer
 - DSSE/in-toto-compatible receipt envelopes
 - local container and Vercel Sandbox adapters
@@ -182,6 +193,14 @@ docs/       Receipt specification and threat model
 - OPA and Cedar policy adapters
 - receipt review UI
 - offline agent-quality eval suite and benchmark report
+
+## Production gaps
+
+The reference path remains intentionally local. A production deployment still
+needs durable atomic nonce storage, public-key distribution and rotation,
+receipt revocation, real source and action adapters, network isolation, and
+auditable service identities and time sources. The in-memory nonce store
+prevents replay only for consumers sharing that store instance.
 
 ## Contributing
 

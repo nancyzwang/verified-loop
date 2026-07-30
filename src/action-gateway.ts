@@ -1,26 +1,53 @@
 import type { SignatureVerifier } from "./signer.ts";
-import type { Capability } from "./types.ts";
 import { capabilitySignatureIsValid } from "./capability.ts";
+import { systemClock, type Clock } from "./clock.ts";
+
+export interface NonceStore {
+  consume(nonce: string): boolean;
+}
+
+export class InMemoryNonceStore implements NonceStore {
+  private readonly consumed = new Set<string>();
+
+  consume(nonce: string): boolean {
+    if (this.consumed.has(nonce)) {
+      return false;
+    }
+    this.consumed.add(nonce);
+    return true;
+  }
+}
 
 export class ActionGateway {
+  private readonly clock: Clock;
+  private readonly nonceStore: NonceStore;
   private readonly verifier: SignatureVerifier;
 
-  constructor(verifier: SignatureVerifier) {
+  constructor(
+    verifier: SignatureVerifier,
+    nonceStore: NonceStore = new InMemoryNonceStore(),
+    clock: Clock = systemClock,
+  ) {
+    this.clock = clock;
     this.verifier = verifier;
+    this.nonceStore = nonceStore;
   }
 
   openDraftPullRequest(input: {
-    capability: Capability;
+    capability: unknown;
     repository: string;
     currentHeadSha: string;
-    now: Date;
   }): { url: string } {
-    const { capability, repository, currentHeadSha, now } = input;
-    const issuedAt = new Date(capability.issuedAt).getTime();
-    const expiresAt = new Date(capability.expiresAt).getTime();
+    const { capability, repository, currentHeadSha } = input;
+    const now = this.clock.now();
 
     if (!capabilitySignatureIsValid(capability, this.verifier)) {
       throw new Error("Capability signature is invalid");
+    }
+    const issuedAt = new Date(capability.issuedAt).getTime();
+    const expiresAt = new Date(capability.expiresAt).getTime();
+    if (!Number.isFinite(now.getTime())) {
+      throw new Error("Current time is invalid");
     }
     if (
       !Number.isFinite(issuedAt) ||
@@ -43,6 +70,9 @@ export class ActionGateway {
     }
     if (now.getTime() >= expiresAt) {
       throw new Error("Capability expired");
+    }
+    if (!this.nonceStore.consume(capability.nonce)) {
+      throw new Error("Capability has already been consumed");
     }
 
     return { url: "simulated://pull/1" };

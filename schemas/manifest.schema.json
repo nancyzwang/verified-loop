@@ -15,7 +15,7 @@
     "bindActionTo"
   ],
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": { "type": "string", "minLength": 1 },
     "version": { "const": 1 },
     "job": { "type": "string", "minLength": 1 },
     "owner": { "type": "string", "minLength": 1 },
@@ -32,6 +32,8 @@
     },
     "sources": {
       "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "minLength": 1 },
       "additionalProperties": {
         "enum": ["authoritative", "required", "optional"]
       }
@@ -42,7 +44,8 @@
       "properties": {
         "allow": {
           "type": "array",
-          "items": { "type": "string" },
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         }
       },
@@ -54,12 +57,13 @@
       "properties": {
         "permittedAfterVerification": {
           "type": "array",
-          "items": { "type": "string" },
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         },
         "prohibited": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
         }
       },
@@ -67,7 +71,8 @@
     },
     "checks": {
       "type": "array",
-      "items": { "type": "string" },
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true
     },
     "bindActionTo": {

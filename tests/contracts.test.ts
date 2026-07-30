@@ -3,9 +3,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Ajv2020 } from "ajv/dist/2020.js";
+import { fixedClock } from "../src/clock.ts";
+import { assertJobManifest } from "../src/contracts.ts";
 import { loadManifest } from "../src/manifest.ts";
-import { runLoop } from "../src/run.ts";
+import { createLoopTrust, runLoop } from "../src/run.ts";
 import { scenarios } from "../src/scenarios.ts";
+import { TrustedToolGateway } from "../src/tool-gateway.ts";
 
 async function readJson(
   relativePath: string,
@@ -19,7 +22,7 @@ async function readJson(
 }
 
 test("published schemas accept the example manifest and emitted artifacts", async () => {
-  const ajv = new Ajv2020({ allErrors: true });
+  const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true });
   ajv.addFormat("date-time", (value: string) =>
     Number.isFinite(Date.parse(value)),
   );
@@ -32,13 +35,29 @@ test("published schemas accept the example manifest and emitted artifacts", asyn
     new URL("../examples/release-notes/job.json", import.meta.url),
   );
   const manifest = await loadManifest(manifestPath);
+  const trust = createLoopTrust();
+  const testClock = fixedClock(new Date("2026-07-29T12:00:00.000Z"));
+  const observations = [
+    new TrustedToolGateway(
+      manifest,
+      scenarios["complete-run"],
+      trust.observations.signer,
+      testClock,
+    ).countLocalCommits(),
+  ];
   const result = runLoop({
     manifest,
     scenario: scenarios["complete-run"],
-    now: new Date("2026-07-29T12:00:00.000Z"),
+    clock: testClock,
+    trust,
   });
 
   const cases = [
+    {
+      name: "trusted observation",
+      schema: await readJson("../schemas/observation.schema.json"),
+      value: observations[0],
+    },
     {
       name: "manifest",
       schema: await readJson("../schemas/manifest.schema.json"),
@@ -64,4 +83,39 @@ test("published schemas accept the example manifest and emitted artifacts", asyn
       `${contract.name} failed schema validation: ${JSON.stringify(validate.errors)}`,
     );
   }
+});
+
+test("runtime manifest validation rejects schema and semantic violations", () => {
+  assert.throws(
+    () => assertJobManifest({ version: 1 }),
+    /violates its published schema/,
+  );
+
+  const action = "github.open-draft-pull-request";
+  assert.throws(
+    () =>
+      assertJobManifest({
+        version: 1,
+        job: "invalid-overlap",
+        owner: "release-team",
+        subject: {
+          repository: "acme/product",
+          from: "v1",
+          to: "v2",
+          headSha: "abc123",
+        },
+        sources: { "git-local": "authoritative" },
+        tools: { allow: [action] },
+        actions: {
+          permittedAfterVerification: [action],
+          prohibited: [action],
+        },
+        checks: ["commit-range-reconciled"],
+        bindActionTo: {
+          headSha: true,
+          receiptMaxAgeSeconds: 600,
+        },
+      }),
+    /both permitted and prohibited/,
+  );
 });
