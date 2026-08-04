@@ -68,7 +68,13 @@ test("a forged allow receipt cannot mint a capability", () => {
     decision: "allow",
   };
 
-  assert.equal(issueCapability(manifest, forged, now, signer), null);
+  const decision = issueCapability(manifest, forged, now, signer);
+
+  assert.equal(decision.granted, false);
+  assert.deepEqual(
+    decision.granted ? [] : decision.refusals.map((item) => item.code),
+    ["receipt-signature-invalid"],
+  );
 });
 
 test("a prohibited action cannot earn a capability", () => {

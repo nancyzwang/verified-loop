@@ -41,6 +41,18 @@ export type EvidenceCheck = {
   sources: string[];
 };
 
+export type RefusalRemedy =
+  | "retry-after-reverification"
+  | "fix-inputs"
+  | "escalate-to-owner";
+
+export type Refusal = {
+  refusedBy: "capability-issuer" | "action-gateway";
+  code: string;
+  summary: string;
+  remedy: RefusalRemedy;
+};
+
 export type UnsignedReceipt = {
   version: 1;
   job: string;
@@ -88,6 +100,7 @@ export type Scenario = {
 export type LoopResult = {
   receipt: EvidenceReceipt;
   capability: Capability | null;
+  refusals: Refusal[];
   actionResult: { url: string } | null;
 };
 

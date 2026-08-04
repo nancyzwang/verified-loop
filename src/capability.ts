@@ -5,26 +5,89 @@ import type {
   Capability,
   EvidenceReceipt,
   JobManifest,
+  Refusal,
+  RefusalRemedy,
   UnsignedCapability,
 } from "./types.ts";
 import { receiptSignatureIsValid } from "./verifier.ts";
+
+export type CapabilityDecision =
+  | { granted: true; capability: Capability }
+  | { granted: false; refusals: Refusal[] };
+
+function refusal(
+  code: string,
+  summary: string,
+  remedy: RefusalRemedy,
+): Refusal {
+  return { refusedBy: "capability-issuer", code, summary, remedy };
+}
 
 export function issueCapability(
   manifest: JobManifest,
   receipt: EvidenceReceipt,
   now: Date,
   signer: Signer,
-): Capability | null {
+): CapabilityDecision {
+  const refusals: Refusal[] = [];
+
+  if (!receiptSignatureIsValid(receipt, signer)) {
+    refusals.push(
+      refusal(
+        "receipt-signature-invalid",
+        "receipt signature does not verify",
+        "escalate-to-owner",
+      ),
+    );
+  }
+  if (receipt.manifestDigest !== digest(manifest)) {
+    refusals.push(
+      refusal(
+        "receipt-manifest-mismatch",
+        "receipt was issued against a different manifest",
+        "escalate-to-owner",
+      ),
+    );
+  }
+  if (receipt.decision !== "allow") {
+    const failed = receipt.checks
+      .filter((check) => check.result !== "pass")
+      .map((check) => check.name);
+    refusals.push(
+      refusal(
+        "receipt-not-allow",
+        `receipt decision is "${receipt.decision}"${
+          failed.length > 0 ? `: ${failed.join(", ")} did not pass` : ""
+        }`,
+        "fix-inputs",
+      ),
+    );
+  }
   if (
-    receipt.decision !== "allow" ||
-    !receiptSignatureIsValid(receipt, signer) ||
-    receipt.manifestDigest !== digest(manifest) ||
     !manifest.actions.permittedAfterVerification.includes(
       receipt.requestedAction,
-    ) ||
-    manifest.actions.prohibited.includes(receipt.requestedAction)
+    )
   ) {
-    return null;
+    refusals.push(
+      refusal(
+        "action-not-permitted",
+        `${receipt.requestedAction} is not in permittedAfterVerification`,
+        "escalate-to-owner",
+      ),
+    );
+  }
+  if (manifest.actions.prohibited.includes(receipt.requestedAction)) {
+    refusals.push(
+      refusal(
+        "action-prohibited",
+        `${receipt.requestedAction} is prohibited by the manifest`,
+        "escalate-to-owner",
+      ),
+    );
+  }
+
+  if (refusals.length > 0) {
+    return { granted: false, refusals };
   }
 
   const expiresAt = new Date(
@@ -42,8 +105,8 @@ export function issueCapability(
   };
 
   return {
-    ...unsigned,
-    signature: signer.sign(unsigned),
+    granted: true,
+    capability: { ...unsigned, signature: signer.sign(unsigned) },
   };
 }
 

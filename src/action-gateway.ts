@@ -1,6 +1,29 @@
 import type { Signer } from "./signer.ts";
-import type { Capability } from "./types.ts";
+import type { Capability, Refusal, RefusalRemedy } from "./types.ts";
 import { capabilitySignatureIsValid } from "./capability.ts";
+
+export class RefusalError extends Error {
+  readonly refusal: Refusal;
+
+  constructor(refusal: Refusal) {
+    super(refusal.summary);
+    this.name = "RefusalError";
+    this.refusal = refusal;
+  }
+}
+
+function refuse(
+  code: string,
+  summary: string,
+  remedy: RefusalRemedy,
+): never {
+  throw new RefusalError({
+    refusedBy: "action-gateway",
+    code,
+    summary,
+    remedy,
+  });
+}
 
 export class ActionGateway {
   private readonly signer: Signer;
@@ -18,19 +41,39 @@ export class ActionGateway {
     const { capability, repository, currentHeadSha, now } = input;
 
     if (!capabilitySignatureIsValid(capability, this.signer)) {
-      throw new Error("Capability signature is invalid");
+      refuse(
+        "capability-signature-invalid",
+        "Capability signature is invalid",
+        "escalate-to-owner",
+      );
     }
     if (capability.action !== "github.open-draft-pull-request") {
-      throw new Error(`Capability does not grant draft PR creation`);
+      refuse(
+        "capability-action-mismatch",
+        "Capability does not grant draft PR creation",
+        "escalate-to-owner",
+      );
     }
     if (capability.resource !== repository) {
-      throw new Error("Capability is bound to a different repository");
+      refuse(
+        "capability-resource-mismatch",
+        "Capability is bound to a different repository",
+        "escalate-to-owner",
+      );
     }
     if (capability.headSha !== currentHeadSha) {
-      throw new Error("Repository state changed after verification");
+      refuse(
+        "resource-state-changed",
+        "Repository state changed after verification",
+        "retry-after-reverification",
+      );
     }
     if (now.getTime() >= new Date(capability.expiresAt).getTime()) {
-      throw new Error("Capability expired");
+      refuse(
+        "capability-expired",
+        "Capability expired",
+        "retry-after-reverification",
+      );
     }
 
     return { url: "simulated://pull/1" };
