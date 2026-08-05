@@ -7,7 +7,7 @@ import { loadManifest } from "../src/manifest.ts";
 import { DRAFT_PR_ACTION, runLoop } from "../src/run.ts";
 import { scenarios } from "../src/scenarios.ts";
 import { createSigner } from "../src/signer.ts";
-import type { EvidenceReceipt } from "../src/types.ts";
+import type { EvidenceReceipt, JobManifest } from "../src/types.ts";
 
 const manifestPath = fileURLToPath(
   new URL("../examples/release-notes/job.json", import.meta.url),
@@ -68,7 +68,13 @@ test("a forged allow receipt cannot mint a capability", () => {
     decision: "allow",
   };
 
-  assert.equal(issueCapability(manifest, forged, now, signer), null);
+  const decision = issueCapability(manifest, forged, now, signer);
+
+  assert.equal(decision.granted, false);
+  assert.deepEqual(
+    decision.granted ? [] : decision.refusals.map((item) => item.code),
+    ["receipt-signature-invalid"],
+  );
 });
 
 test("a prohibited action cannot earn a capability", () => {
@@ -128,3 +134,28 @@ test("expired capabilities are rejected at the action gateway", () => {
   );
 });
 
+test("a gateway refusal is recorded on the loop result", () => {
+  const permitsMerge: JobManifest = {
+    ...manifest,
+    actions: { permittedAfterVerification: ["github.merge"], prohibited: [] },
+  };
+
+  const result = runLoop({
+    manifest: permitsMerge,
+    scenario: scenarios["complete-run"],
+    now,
+    requestedAction: "github.merge",
+  });
+
+  assert.equal(result.receipt.decision, "allow");
+  assert.equal(result.capability?.action, "github.merge");
+  assert.equal(result.actionResult, null);
+  assert.deepEqual(result.refusals, [
+    {
+      refusedBy: "action-gateway",
+      code: "capability-action-mismatch",
+      summary: "Capability does not grant draft PR creation",
+      remedy: "escalate-to-owner",
+    },
+  ]);
+});

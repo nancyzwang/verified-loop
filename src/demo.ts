@@ -33,6 +33,10 @@ if (!scenario) {
     console.log(`Draft pull request: ${result.actionResult.url}`);
   } else {
     console.log(`Next action remains blocked.`);
+    for (const refusal of result.refusals) {
+      console.log(`Refused by ${refusal.refusedBy}: ${refusal.summary}`);
+      console.log(`  ${refusal.code} → ${refusal.remedy}`);
+    }
   }
   console.log();
 }

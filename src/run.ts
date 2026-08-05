@@ -1,4 +1,4 @@
-import { ActionGateway } from "./action-gateway.ts";
+import { ActionGateway, RefusalError } from "./action-gateway.ts";
 import { issueCapability } from "./capability.ts";
 import { createSigner, type Signer } from "./signer.ts";
 import { TrustedToolGateway } from "./tool-gateway.ts";
@@ -40,17 +40,36 @@ export function runLoop(input: {
     now,
     signer,
   );
-  const capability = issueCapability(manifest, receipt, now, signer);
-  const actionResult =
-    capability === null
-      ? null
-      : new ActionGateway(signer).openDraftPullRequest({
-          capability,
-          repository: manifest.subject.repository,
-          currentHeadSha: scenario.observedHeadSha,
-          now,
-        });
+  const authorization = issueCapability(manifest, receipt, now, signer);
+  if (!authorization.granted) {
+    return {
+      receipt,
+      capability: null,
+      refusals: authorization.refusals,
+      actionResult: null,
+    };
+  }
 
-  return { receipt, capability, actionResult };
+  const { capability } = authorization;
+
+  try {
+    const actionResult = new ActionGateway(signer).openDraftPullRequest({
+      capability,
+      repository: manifest.subject.repository,
+      currentHeadSha: scenario.observedHeadSha,
+      now,
+    });
+    return { receipt, capability, refusals: [], actionResult };
+  } catch (error) {
+    if (error instanceof RefusalError) {
+      return {
+        receipt,
+        capability,
+        refusals: [error.refusal],
+        actionResult: null,
+      };
+    }
+    throw error;
+  }
 }
 
